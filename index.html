@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Five Generations — Family Tree Maker</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Build a five-generation family tree — with photos or names only — and export it as a print-ready PDF. Works offline once installed.">
+<meta name="theme-color" content="#33513E">
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" href="./icons/favicon.ico">
+<link rel="apple-touch-icon" href="./icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Family Tree">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,500&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Mrs+Saint+Delafield&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  :root{
+    --parchment:#F3ECD8; --card:#FBF7EA; --ink:#3A2C1E; --ink-soft:#6B5A44;
+    --forest:#33513E; --forest-deep:#20362A; --gold:#A9823D; --gold-light:#CBA765;
+    --line:#B79A5C; --danger:#8C3B2E; --shadow:0 1px 2px rgba(58,44,30,.15);
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:#E7E0CB;color:var(--ink);font-family:'EB Garamond',serif;}
+  .app-shell{min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:28px 16px 60px;}
+
+  .masthead{text-align:center;margin-bottom:22px;max-width:680px;}
+  .masthead h1{font-family:'Cormorant Garamond',serif;font-weight:600;font-size:34px;margin:0 0 6px;color:var(--forest-deep);letter-spacing:.5px;}
+  .masthead p{margin:0;font-size:16px;color:var(--ink-soft);}
+
+  .panel{
+    width:100%;max-width:1180px;background:var(--card);border:1px solid #D9CBA0;border-radius:10px;
+    padding:18px 22px;margin-bottom:10px;box-shadow:var(--shadow);
+    display:flex;flex-wrap:wrap;gap:18px 26px;align-items:flex-end;
+  }
+  .field{display:flex;flex-direction:column;gap:6px;}
+  .field label{font-size:12.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-soft);font-weight:600;}
+  .field input[type=text], .field select{
+    font-family:'EB Garamond',serif;font-size:16px;padding:8px 10px;border:1px solid #CBB98A;
+    border-radius:6px;background:#FFFDF6;color:var(--ink);min-width:150px;
+  }
+  .field input[type=text]:focus,.field select:focus{outline:2px solid var(--gold-light);outline-offset:1px;}
+
+  .toggle-group{display:flex;border:1px solid var(--forest);border-radius:7px;overflow:hidden;}
+  .toggle-group button{font-size:15px;padding:9px 16px;border:none;background:#FFFDF6;color:var(--forest-deep);cursor:pointer;font-family:'EB Garamond',serif;}
+  .toggle-group button + button{border-left:1px solid var(--forest);}
+  .toggle-group button.active{background:var(--forest);color:#F3ECD8;}
+
+  .spacer{flex:1 1 auto;min-width:8px;}
+  .btn{font-family:'EB Garamond',serif;font-size:15.5px;font-weight:600;padding:10px 18px;border-radius:7px;
+    border:1px solid var(--gold);background:linear-gradient(180deg,#C79A46,#A9823D);color:#FFFBF0;cursor:pointer;box-shadow:var(--shadow);white-space:nowrap;}
+  .btn:hover{filter:brightness(1.05);} .btn:active{transform:translateY(1px);}
+  .btn.ghost{background:#FFFDF6;color:var(--forest-deep);border:1px solid #CBB98A;}
+  .btn.small{padding:8px 14px;font-size:14px;}
+  .btn:disabled{opacity:.55;cursor:progress;}
+
+  .hint{font-size:12.5px;color:var(--ink-soft);max-width:1180px;margin:0 0 14px;text-align:center;}
+  .overflow-warning{font-size:13px;color:#8C3B2E;background:#FBEAE2;border:1px solid #E0B4A4;border-radius:6px;
+    padding:8px 14px;max-width:1180px;margin:0 0 16px;text-align:center;display:none;}
+
+  .preview-wrapper{width:100%;max-width:1300px;overflow:auto;display:flex;justify-content:center;padding:6px;}
+  .stage-scaler{transform-origin: top center;}
+
+  #stage{
+    position:relative;background:var(--parchment);
+    background-image:radial-gradient(ellipse at top left, rgba(169,130,61,.08), transparent 55%),
+      radial-gradient(ellipse at bottom right, rgba(51,81,62,.08), transparent 55%);
+    container-type: inline-size; overflow:hidden;
+  }
+  .frame{position:absolute;inset:2.6%;border:1.5px solid var(--gold);pointer-events:none;}
+  .frame::after{content:"";position:absolute;inset:5px;border:1px solid var(--forest);opacity:.55;}
+  .corner{position:absolute;width:5%;height:5%;opacity:.85;}
+  .corner svg{width:100%;height:100%;} .corner.tl{top:1.2%;left:1.2%;} .corner.tr{top:1.2%;right:1.2%;transform:scaleX(-1);}
+  .corner.bl{bottom:1.2%;left:1.2%;transform:scaleY(-1);} .corner.br{bottom:1.2%;right:1.2%;transform:scale(-1,-1);}
+
+  .title-block{position:absolute;top:1.4%;left:0;right:0;text-align:center;}
+  .title-block .family-name{font-family:'Mrs Saint Delafield',cursive;color:var(--forest-deep);font-size:clamp(18px,4.6cqw,54px);line-height:1;}
+  .title-block .subtitle{letter-spacing:.22em;text-transform:uppercase;font-size:clamp(7px,.85cqw,12px);color:var(--gold);margin-top:2px;}
+
+  svg.connectors{position:absolute;left:0;top:0;z-index:1;}
+  .connectors path{fill:none;stroke:var(--line);stroke-width:1.6;opacity:.85;}
+
+  .row-guide{position:absolute;left:1%;right:1%;border-top:1px dashed rgba(169,130,61,.35);z-index:0;}
+  .gen-label{position:absolute;left:1.2%;transform:translateY(-50%);writing-mode:vertical-rl;text-orientation:mixed;
+    text-transform:uppercase;letter-spacing:.16em;font-size:clamp(6.5px,.85cqw,11px);color:var(--forest-deep);font-weight:600;}
+
+  .node{position:absolute;transform:translate(-50%,-50%);z-index:2;background:var(--card);border:1px solid var(--gold-light);
+    border-radius:6px;box-shadow:0 1px 3px rgba(58,44,30,.18);display:flex;flex-direction:column;align-items:center;
+    padding:6% 6%;text-align:center;}
+  .node.g1{border-width:1.4px;border-color:var(--gold);}
+
+  .photo-row{display:flex;gap:8px;justify-content:center;margin-bottom:8px;}
+  .photo-circle{position:relative;border-radius:50%;overflow:hidden;background:#E7DDBF;border:1px solid var(--gold-light);
+    cursor:pointer;flex:0 0 auto;display:flex;align-items:center;justify-content:center;background-size:cover;background-position:center;}
+  .photo-circle svg{width:52%;height:52%;opacity:.55;}
+  .photo-circle .plus{position:absolute;bottom:2%;right:2%;background:var(--forest);color:#F3ECD8;border-radius:50%;
+    width:28%;height:28%;display:flex;align-items:center;justify-content:center;font-size:60%;line-height:1;border:1px solid var(--parchment);}
+  .photo-input{display:none;}
+
+  /* Font sizes are set inline per generation (px) so text scales with the CARD's own
+     width, not the page's — that mismatch was what broke wrapping before. */
+  .node [contenteditable]{outline:none;cursor:text;white-space:normal;overflow-wrap:break-word;word-break:normal;
+    width:100%;font-family:'Cormorant Garamond',serif;color:var(--ink);hyphens:none;}
+  .node [contenteditable]:focus{outline:1px dashed var(--gold);border-radius:2px;}
+  .f-name, .f-spouse-name{font-weight:600;line-height:1.22;}
+  .f-years, .f-spouse-years{font-family:'EB Garamond',serif;font-style:italic;color:var(--ink-soft);margin-top:4px;}
+  .f-name:empty:before, .f-spouse-name:empty:before{content:attr(data-placeholder);color:#B8A986;font-weight:600;}
+  .f-years:empty:before, .f-spouse-years:empty:before{content:attr(data-placeholder);color:#B8A986;font-style:italic;}
+
+  .and-sep{font-family:'Mrs Saint Delafield',cursive;color:var(--gold);font-size:20px;line-height:1;margin:6px 0 2px;}
+  .remove-spouse-btn{color:var(--danger);font-size:10.5px;cursor:pointer;text-decoration:underline;
+    background:none;border:none;font-family:'EB Garamond',serif;margin-top:4px;padding:0;}
+
+  .node-btn{position:absolute;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;
+    font-family:'EB Garamond',serif;font-weight:700;z-index:4;box-shadow:0 1px 2px rgba(0,0,0,.25);
+    width:22px;height:22px;font-size:14px;}
+  .add-child-btn{left:50%;bottom:0;transform:translate(-50%,50%);background:var(--forest);color:#F3ECD8;border:1px solid var(--parchment);}
+  .add-child-btn:hover{background:var(--forest-deep);}
+  .delete-btn{right:0;top:0;transform:translate(50%,-50%);background:var(--danger);color:#FBF7EA;border:1px solid var(--parchment);line-height:0;}
+  .delete-btn:hover{filter:brightness(1.1);}
+  .add-spouse-btn{left:0;top:0;transform:translate(-50%,-50%);background:var(--gold);color:#3A2C1E;border:1px solid var(--parchment);
+    border-radius:11px;width:auto;height:22px;padding:0 8px;font-size:11px;white-space:nowrap;font-weight:600;}
+  .add-spouse-btn:hover{background:var(--gold-light);}
+
+  .empty-state{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;z-index:5;}
+  .empty-state p{color:var(--ink-soft);font-size:16px;margin:0;}
+
+  footer.credit{margin-top:22px;font-size:12.5px;color:var(--ink-soft);text-align:center;}
+
+  @media print{ .panel,.masthead,.hint,footer,.overflow-warning{display:none;} }
+</style>
+</head>
+<body>
+
+<div class="app-shell">
+  <div class="masthead">
+    <h1>Five Generations Family Tree</h1>
+    <p>Grows top to bottom. Click <strong>＋</strong> under anyone to add a child, <strong>+ Spouse</strong> to add a partner, or <strong>×</strong> to remove someone. Cards grow to fit whatever you type.</p>
+  </div>
+
+  <div class="panel">
+    <div class="field">
+      <label for="familyName">Family Name / Title</label>
+      <input type="text" id="familyName" value="The Family Tree" maxlength="40">
+    </div>
+    <div class="field">
+      <label for="pageSize">Page Size</label>
+      <select id="pageSize">
+        <option value="A4">A4</option>
+        <option value="LETTER">US Letter</option>
+        <option value="LEGAL">Legal</option>
+        <option value="A3" selected>A3</option>
+        <option value="TABLOID">Tabloid (11×17)</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="orientation">Orientation</label>
+      <select id="orientation">
+        <option value="portrait" selected>Portrait</option>
+        <option value="landscape">Landscape</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Edition</label>
+      <div class="toggle-group" id="styleToggle">
+        <button data-style="photo" class="active">With Photographs</button>
+        <button data-style="names">Names Only</button>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <button class="btn ghost small" id="addRootBtn" type="button">＋ Add Ancestor</button>
+    <button class="btn ghost small" id="clearBtn" type="button">Clear All</button>
+    <button class="btn ghost small" id="installBtn" type="button" style="display:none;">Install App</button>
+    <button class="btn" id="downloadBtn" type="button">Download PDF</button>
+  </div>
+
+  <p class="hint">Every name gets at least 10 characters of room before wrapping to a new line, and cards grow only as tall as their content needs. If the tree outgrows the page, the warning below will tell you — try a bigger page, landscape, or the Names Only edition.</p>
+  <div class="overflow-warning" id="overflowWarning">This tree is larger than the selected page — it will be scaled down to fit when you download the PDF. For crisper text, try a larger page size, Landscape orientation, or the Names Only edition.</div>
+
+  <div class="preview-wrapper">
+    <div class="stage-scaler" id="stageScaler">
+      <div id="stage"></div>
+    </div>
+  </div>
+
+  <footer class="credit">Five‑generation family tree · Generation 1 at top, growing down through children</footer>
+</div>
+
+<script>
+const PAGE_SIZES = { A4:[210,297], LETTER:[215.9,279.4], LEGAL:[215.9,355.6], A3:[297,420], TABLOID:[279.4,431.8] };
+const MAX_DEPTH = 4; // 0-indexed => generations 1..5
+const PX_PER_MM = 96 / 25.4; // fixed CSS mm->px ratio, independent of zoom/measurement order
+
+// Fixed font sizes per generation (px). These do NOT shrink with the page —
+// card width is what's computed FROM these, so text always has room.
+const NAME_FONT_PX = [19, 17.5, 16, 14.5, 13.5];
+const MIN_CHARS = 10;              // guaranteed horizontal room before wrapping
+const CHAR_WIDTH_FACTOR = 0.56;    // avg glyph width for Cormorant Garamond, as a fraction of font-size
+const CARD_H_PADDING_PX = 26;      // left+right padding/border inside a card
+const HORIZONTAL_GAP_PX = 16;      // breathing room between neighboring cards
+
+const TOP_MARGIN_MM = 22, BOTTOM_MARGIN_MM = 12, ROW_GAP_MM = 11;
+const LEFT_MARGIN_MM = 15, RIGHT_MARGIN_MM = 8; // room for the generation-label column
+
+function yearsFontPx(g){ return Math.round(NAME_FONT_PX[g] * 0.72); }
+function minCardWidthPx(g){
+  return Math.round(NAME_FONT_PX[g] * CHAR_WIDTH_FACTOR * MIN_CHARS) + CARD_H_PADDING_PX;
+}
+
+let state = { style:'photo', pageSize:'A3', orientation:'portrait' };
+let idCounter = 0;
+function newId(){ return 'p'+(idCounter++); }
+function makePerson(){
+  return { id:newId(), name:'', years:'', photo:null,
+           hasSpouse:false, spouseName:'', spouseYears:'', spousePhoto:null,
+           children:[] };
+}
+
+function seedTree(){
+  const root = makePerson();
+  const c1 = makePerson(), c2 = makePerson();
+  root.children = [c1, c2];
+  let cur1 = c1, cur2 = c2;
+  for(let d=1; d<MAX_DEPTH; d++){
+    const n1 = makePerson(); cur1.children = [n1]; cur1 = n1;
+    const n2 = makePerson(); cur2.children = [n2]; cur2 = n2;
+  }
+  return [root];
+}
+let roots = seedTree();
+
+function findNode(id, list = roots){
+  for(const n of list){
+    if(n.id === id) return { node:n, siblings:list };
+    const res = findNode(id, n.children);
+    if(res) return res;
+  }
+  return null;
+}
+function countDescendants(node){
+  let c = node.children.length;
+  node.children.forEach(ch => c += countDescendants(ch));
+  return c;
+}
+
+function escapeHtml(s){ return (s||'').replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+function personIcon(){ return `<svg viewBox="0 0 24 24" fill="none" stroke="#7A6640" stroke-width="1.6"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>`; }
+function leafCorner(){ return `<svg viewBox="0 0 100 100"><path d="M4 4 C 40 4, 40 40, 4 40" fill="none" stroke="#A9823D" stroke-width="2.4"/><path d="M4 4 C 4 26, 22 30, 30 42" fill="none" stroke="#33513E" stroke-width="1.6" opacity=".7"/><circle cx="4" cy="4" r="3" fill="#A9823D"/></svg>`; }
+
+function pageDims(){
+  let [w,h] = PAGE_SIZES[state.pageSize];
+  if(state.orientation === 'landscape' && w < h) [w,h] = [h,w];
+  if(state.orientation === 'portrait' && w > h) [w,h] = [h,w];
+  return [w,h];
+}
+
+/* ---------- dynamic tidy layout (x only; y is measured from real content) ---------- */
+function layoutTreeX(){
+  let leafCounter = 0;
+  const flat = [];
+  function visit(node, depth){
+    node.depth = depth;
+    if(node.children.length === 0 || depth === MAX_DEPTH){
+      node.xSlot = leafCounter; leafCounter++;
+    } else {
+      node.children.forEach(c => visit(c, depth+1));
+      const xs = node.children.map(c=>c.xSlot);
+      node.xSlot = (Math.min(...xs) + Math.max(...xs)) / 2;
+    }
+    flat.push(node);
+  }
+  roots.forEach(r => visit(r, 0));
+  return { flat, leafCount: Math.max(leafCounter,1) };
+}
+
+function personBlockHtml(node, isSpouse, circleSizePx, placeholder){
+  const name = isSpouse ? node.spouseName : node.name;
+  const photo = isSpouse ? node.spousePhoto : node.photo;
+  const circleClass = isSpouse ? 'photo-circle spouse-circle' : 'photo-circle';
+  const inputClass = isSpouse ? 'spouse-photo-input' : 'photo-input';
+  let circleHtml = '';
+  if(state.style === 'photo'){
+    const inner = photo ? '' : `${personIcon()}<span class="plus">+</span>`;
+    circleHtml = `<div class="${circleClass}" data-id="${node.id}" style="width:${circleSizePx}px;height:${circleSizePx}px;${photo?`background-image:url(${photo});`:''}">${inner}<input type="file" accept="image/*" class="${inputClass}" data-id="${node.id}"></div>`;
+  }
+  return circleHtml;
+}
+
+function buildCardEl(node){
+  const g = node.depth;
+  const style = state.style;
+  const cardWidthPx = minCardWidthPx(g);
+  const nameFont = NAME_FONT_PX[g];
+  const yrsFont = yearsFontPx(g);
+  const el = document.createElement('div');
+  el.className = 'node' + (g===0 ? ' g1' : '');
+  el.dataset.id = node.id;
+  el.style.top = '0px'; // set for real after measuring
+  el.style.width = cardWidthPx + 'px';
+
+  const circleSizeSingle = Math.round(cardWidthPx * (g===0 ? 0.5 : 0.56));
+  const circleSizeCouple = Math.round(cardWidthPx * (g===0 ? 0.32 : 0.36));
+
+  let photoRow = '';
+  if(style === 'photo'){
+    const primaryCircle = personBlockHtml(node, false, node.hasSpouse ? circleSizeCouple : circleSizeSingle, '');
+    if(node.hasSpouse){
+      const spouseCircle = personBlockHtml(node, true, circleSizeCouple, '');
+      photoRow = `<div class="photo-row">${primaryCircle}${spouseCircle}</div>`;
+    } else {
+      photoRow = `<div class="photo-row">${primaryCircle}</div>`;
+    }
+  }
+
+  const placeholder = g === 0 ? 'Ancestor\u2019s Name' : 'Name';
+  const nameStyle = `font-size:${nameFont}px;`;
+  const yrsStyle = `font-size:${yrsFont}px;`;
+  let inner = `
+    <div class="node-btn delete-btn" data-id="${node.id}" title="Remove">&times;</div>
+    ${!node.hasSpouse ? `<div class="node-btn add-spouse-btn" data-id="${node.id}" title="Add spouse">+ Spouse</div>` : ''}
+    ${photoRow}
+    <div class="f-name" contenteditable="true" data-id="${node.id}" data-placeholder="${placeholder}" style="${nameStyle}">${escapeHtml(node.name)}</div>
+    <div class="f-years" contenteditable="true" data-id="${node.id}" data-placeholder="b. — d. —" style="${yrsStyle}">${escapeHtml(node.years)}</div>
+  `;
+  if(node.hasSpouse){
+    inner += `
+      <div class="and-sep">&amp;</div>
+      <div class="f-spouse-name" contenteditable="true" data-id="${node.id}" data-placeholder="Spouse\u2019s Name" style="${nameStyle}">${escapeHtml(node.spouseName)}</div>
+      <div class="f-spouse-years" contenteditable="true" data-id="${node.id}" data-placeholder="b. — d. —" style="${yrsStyle}">${escapeHtml(node.spouseYears)}</div>
+      <button class="remove-spouse-btn" data-id="${node.id}" type="button">remove spouse</button>
+    `;
+  }
+  if(g < MAX_DEPTH){
+    inner += `<div class="node-btn add-child-btn" data-id="${node.id}" title="Add child">+</div>`;
+  }
+  el.innerHTML = inner;
+  return el;
+}
+
+function render(){
+  const [wmm,hmm] = pageDims();
+  const stage = document.getElementById('stage');
+  stage.style.width = wmm+'mm';
+  stage.style.height = hmm+'mm';
+  stage.innerHTML = '';
+
+  stage.insertAdjacentHTML('beforeend', `<div class="frame"></div>`);
+  ['tl','tr','bl','br'].forEach(c=>stage.insertAdjacentHTML('beforeend', `<div class="corner ${c}">${leafCorner()}</div>`));
+
+  const fam = document.getElementById('familyName').value.trim() || 'The Family Tree';
+  stage.insertAdjacentHTML('beforeend', `<div class="title-block"><div class="family-name">${escapeHtml(fam)}</div><div class="subtitle">Five Generation Family Tree</div></div>`);
+
+  const warningEl = document.getElementById('overflowWarning');
+
+  if(roots.length === 0){
+    stage.insertAdjacentHTML('beforeend', `<div class="empty-state"><p>No one on the tree yet.</p></div>`);
+    const btn = document.createElement('button');
+    btn.className = 'btn'; btn.textContent = '＋ Add First Person';
+    btn.onclick = () => { roots.push(makePerson()); render(); };
+    stage.querySelector('.empty-state').appendChild(btn);
+    warningEl.style.display = 'none';
+    scalePreview();
+    return;
+  }
+
+  const { flat, leafCount } = layoutTreeX();
+  const maxDepthPresent = Math.max(...flat.map(n => n.depth));
+
+  // --- WIDTH: guarantee every card is wide enough for MIN_CHARS at its own
+  // generation's font size. If that needs more room than the page provides
+  // (many siblings), the stage grows wider rather than squeezing text.
+  const leftMarginPx = LEFT_MARGIN_MM * PX_PER_MM;
+  const rightMarginPx = RIGHT_MARGIN_MM * PX_PER_MM;
+  let widestMinCardPx = 0;
+  for(let g=0; g<=maxDepthPresent; g++) widestMinCardPx = Math.max(widestMinCardPx, minCardWidthPx(g));
+  const slotWidthPx = widestMinCardPx + HORIZONTAL_GAP_PX;
+
+  const pageWidthPx = wmm * PX_PER_MM;
+  const requiredWidthPx = leftMarginPx + rightMarginPx + leafCount * slotWidthPx;
+  const finalWidthPx = Math.max(pageWidthPx, requiredWidthPx);
+  stage.style.width = (finalWidthPx / PX_PER_MM) + 'mm';
+
+  // Build & insert card elements (left/width known now; top set after measuring)
+  const frag = document.createDocumentFragment();
+  const cardEls = [];
+  flat.forEach(n => {
+    n.xPx = leftMarginPx + slotWidthPx * (n.xSlot + 0.5);
+    const el = buildCardEl(n);
+    el.style.left = n.xPx + 'px';
+    frag.appendChild(el);
+    cardEls.push(el);
+  });
+  stage.appendChild(frag);
+
+  // Measure per-generation max height (forces one layout/reflow, then we read)
+  const maxHeightPx = new Array(maxDepthPresent+1).fill(0);
+  flat.forEach((n,i) => { maxHeightPx[n.depth] = Math.max(maxHeightPx[n.depth], cardEls[i].offsetHeight); });
+
+  const topMarginPx = TOP_MARGIN_MM * PX_PER_MM;
+  const rowGapPx = ROW_GAP_MM * PX_PER_MM;
+  const bottomMarginPx = BOTTOM_MARGIN_MM * PX_PER_MM;
+
+  const rowCenterPx = [];
+  let cursorPx = topMarginPx;
+  for(let g=0; g<=maxDepthPresent; g++){
+    rowCenterPx[g] = cursorPx + maxHeightPx[g]/2;
+    cursorPx += maxHeightPx[g] + rowGapPx;
+  }
+  const contentHeightPx = cursorPx - rowGapPx + bottomMarginPx;
+
+  const hmmPx = hmm * PX_PER_MM;
+  const finalHeightPx = Math.max(hmmPx, contentHeightPx);
+  stage.style.height = (finalHeightPx / PX_PER_MM) + 'mm';
+
+  const overflowsWidth = requiredWidthPx > pageWidthPx * 1.01;
+  const overflowsHeight = contentHeightPx > hmmPx * 1.01;
+  warningEl.style.display = (overflowsWidth || overflowsHeight) ? 'block' : 'none';
+
+  // Position cards for real
+  flat.forEach((n,i) => { n.yPx = rowCenterPx[n.depth]; cardEls[i].style.top = n.yPx + 'px'; });
+
+  // Row guides + generation labels
+  let rowsHtml = '';
+  for(let g=0; g<=maxDepthPresent; g++){
+    rowsHtml += `<div class="row-guide" style="top:${rowCenterPx[g]}px;"></div>`;
+    rowsHtml += `<div class="gen-label" style="top:${rowCenterPx[g]}px;">Generation ${g+1}</div>`;
+  }
+  stage.insertAdjacentHTML('beforeend', rowsHtml);
+
+  // Connectors (pixel-space viewBox matching the stage's actual box)
+  let paths = '';
+  function walkConnectors(list){
+    list.forEach(n=>{
+      n.children.forEach(c=>{
+        const midY = (n.yPx + c.yPx)/2;
+        paths += `<path d="M ${n.xPx} ${n.yPx} C ${n.xPx} ${midY}, ${c.xPx} ${midY}, ${c.xPx} ${c.yPx}" />`;
+      });
+      walkConnectors(n.children);
+    });
+  }
+  walkConnectors(roots);
+  stage.insertAdjacentHTML('beforeend', `<svg class="connectors" width="${finalWidthPx}" height="${finalHeightPx}" viewBox="0 0 ${finalWidthPx} ${finalHeightPx}">${paths}</svg>`);
+
+  scalePreview();
+}
+
+function scalePreview(){
+  const stage = document.getElementById('stage');
+  const scaler = document.getElementById('stageScaler');
+  const wrapper = stage.closest('.preview-wrapper');
+  scaler.style.transform = 'none';
+  const stagePx = stage.getBoundingClientRect().width;
+  const available = wrapper.clientWidth - 20;
+  const scale = Math.min(1, available / stagePx);
+  scaler.style.transform = `scale(${scale})`;
+  scaler.style.marginBottom = (stage.getBoundingClientRect().height * (scale-1)) + 'px';
+}
+window.addEventListener('resize', scalePreview);
+
+/* -------- text field editing (contenteditable) -------- */
+document.addEventListener('input', e=>{
+  const t = e.target;
+  const r = t.dataset && t.dataset.id ? findNode(t.dataset.id) : null;
+  if(t.matches('.f-name') && r) r.node.name = t.textContent;
+  else if(t.matches('.f-years') && r) r.node.years = t.textContent;
+  else if(t.matches('.f-spouse-name') && r) r.node.spouseName = t.textContent;
+  else if(t.matches('.f-spouse-years') && r) r.node.spouseYears = t.textContent;
+  else if(t.id === 'familyName'){
+    const el = document.querySelector('.family-name');
+    if(el) el.textContent = t.value.trim() || 'The Family Tree';
+  }
+});
+
+document.addEventListener('keydown', e=>{
+  if(e.key === 'Enter' && e.target.matches('.f-name,.f-years,.f-spouse-name,.f-spouse-years')){
+    e.preventDefault(); e.target.blur();
+  }
+});
+
+document.addEventListener('paste', e=>{
+  if(e.target.matches('.f-name,.f-years,.f-spouse-name,.f-spouse-years')){
+    e.preventDefault();
+    const text = (e.clipboardData || window.clipboardData).getData('text/plain');
+    document.execCommand('insertText', false, text);
+  }
+});
+
+/* -------- blur: re-run layout so card heights/rows settle to final content -------- */
+document.addEventListener('focusout', e=>{
+  if(e.target.matches('.f-name,.f-years,.f-spouse-name,.f-spouse-years')){
+    render();
+  }
+});
+
+document.addEventListener('click', e=>{
+  const circle = e.target.closest('.photo-circle');
+  if(circle){
+    const cls = circle.classList.contains('spouse-circle') ? '.spouse-photo-input' : '.photo-input';
+    circle.querySelector(cls).click();
+    return;
+  }
+
+  const addSpouseBtn = e.target.closest('.add-spouse-btn');
+  if(addSpouseBtn){
+    const r = findNode(addSpouseBtn.dataset.id);
+    if(r){ r.node.hasSpouse = true; render(); }
+    return;
+  }
+
+  const removeSpouseBtn = e.target.closest('.remove-spouse-btn');
+  if(removeSpouseBtn){
+    const r = findNode(removeSpouseBtn.dataset.id);
+    if(!r) return;
+    const hasContent = r.node.spouseName || r.node.spouseYears || r.node.spousePhoto;
+    if(hasContent && !confirm('Remove this spouse and their details?')) return;
+    r.node.hasSpouse = false; r.node.spouseName=''; r.node.spouseYears=''; r.node.spousePhoto=null;
+    render();
+    return;
+  }
+
+  const addBtn = e.target.closest('.add-child-btn');
+  if(addBtn){
+    const r = findNode(addBtn.dataset.id);
+    if(r && r.node.depth < MAX_DEPTH){ r.node.children.push(makePerson()); render(); }
+    return;
+  }
+
+  const delBtn = e.target.closest('.delete-btn');
+  if(delBtn){
+    const r = findNode(delBtn.dataset.id);
+    if(!r) return;
+    const desc = countDescendants(r.node);
+    if(desc > 0 && !confirm(`Remove this person and ${desc} descendant${desc>1?'s':''}?`)) return;
+    if(desc === 0 && !confirm('Remove this person?')) return;
+    r.siblings.splice(r.siblings.indexOf(r.node), 1);
+    render();
+    return;
+  }
+});
+
+document.addEventListener('change', e=>{
+  if(e.target.matches('.photo-input, .spouse-photo-input')){
+    const id = e.target.dataset.id;
+    const isSpouse = e.target.matches('.spouse-photo-input');
+    const file = e.target.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = ()=>{
+      const r = findNode(id);
+      if(r){ if(isSpouse) r.node.spousePhoto = reader.result; else r.node.photo = reader.result; }
+      render();
+    };
+    reader.readAsDataURL(file);
+  }
+});
+
+document.getElementById('pageSize').addEventListener('change', e=>{ state.pageSize = e.target.value; render(); });
+document.getElementById('orientation').addEventListener('change', e=>{ state.orientation = e.target.value; render(); });
+document.getElementById('styleToggle').addEventListener('click', e=>{
+  const btn = e.target.closest('button'); if(!btn) return;
+  document.querySelectorAll('#styleToggle button').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active'); state.style = btn.dataset.style; render();
+});
+document.getElementById('addRootBtn').addEventListener('click', ()=>{ roots.push(makePerson()); render(); });
+document.getElementById('clearBtn').addEventListener('click', ()=>{
+  if(!confirm('Clear the entire tree — every name, date, and photograph?')) return;
+  roots = []; render();
+});
+
+document.getElementById('downloadBtn').addEventListener('click', async ()=>{
+  const btn = document.getElementById('downloadBtn');
+  btn.disabled = true; const oldTxt = btn.textContent; btn.textContent = 'Preparing PDF…';
+  try{
+    const stage = document.getElementById('stage');
+    const scaler = document.getElementById('stageScaler');
+    const prevTransform = scaler.style.transform;
+    scaler.style.transform = 'none';
+    const canvas = await html2canvas(stage, {scale:3, backgroundColor:'#F3ECD8', useCORS:true});
+    scaler.style.transform = prevTransform;
+    scalePreview();
+
+    const { jsPDF } = window.jspdf;
+    const [wmm,hmm] = pageDims();
+    const pdf = new jsPDF({ orientation: state.orientation, unit:'mm', format:[wmm,hmm] });
+
+    // fill full page with parchment so any letterboxed margin matches the design
+    pdf.setFillColor(243,236,216);
+    pdf.rect(0,0,wmm,hmm,'F');
+
+    const canvasAspect = canvas.width / canvas.height;
+    const pageAspect = wmm / hmm;
+    let imgW, imgH, offsetX, offsetY;
+    if(canvasAspect >= pageAspect){
+      // image relatively wider than page -> fit to width
+      imgW = wmm; imgH = wmm / canvasAspect;
+      offsetX = 0; offsetY = (hmm - imgH) / 2;
+    } else {
+      // image relatively taller than page -> fit to height
+      imgH = hmm; imgW = hmm * canvasAspect;
+      offsetX = (wmm - imgW) / 2; offsetY = 0;
+    }
+
+    const imgData = canvas.toDataURL('image/jpeg', 0.95);
+    pdf.addImage(imgData, 'JPEG', offsetX, offsetY, imgW, imgH);
+    const fam = (document.getElementById('familyName').value.trim() || 'Family-Tree').replace(/[^\w\-]+/g,'-');
+    pdf.save(`${fam}-5-Generations-${state.style === 'photo' ? 'Photos' : 'Names'}.pdf`);
+  } catch(err){
+    alert('Something went wrong creating the PDF: ' + err.message);
+    console.error(err);
+  } finally{
+    btn.disabled = false; btn.textContent = oldTxt;
+  }
+});
+
+render();
+
+/* -------- PWA: service worker + install prompt -------- */
+if('serviceWorker' in navigator){
+  window.addEventListener('load', ()=>{
+    navigator.serviceWorker.register('./service-worker.js').catch(err=>console.warn('SW registration failed', err));
+  });
+}
+
+let deferredPrompt = null;
+window.addEventListener('beforeinstallprompt', (e)=>{
+  e.preventDefault();
+  deferredPrompt = e;
+  document.getElementById('installBtn').style.display = 'inline-block';
+});
+document.getElementById('installBtn').addEventListener('click', async ()=>{
+  if(!deferredPrompt) return;
+  deferredPrompt.prompt();
+  await deferredPrompt.userChoice;
+  deferredPrompt = null;
+  document.getElementById('installBtn').style.display = 'none';
+});
+window.addEventListener('appinstalled', ()=>{
+  document.getElementById('installBtn').style.display = 'none';
+});
+</script>
+</body>
+</html>
